@@ -1,0 +1,8 @@
+#!/bin/sh
+set -eu
+
+hook_dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd -P)
+if [ -f "$hook_dir/dprint-pre-commit.sh" ]; then
+	exec sh "$hook_dir/dprint-pre-commit.sh"
+fi
+exec sh "$hook_dir/../dprint-pre-commit.sh"
