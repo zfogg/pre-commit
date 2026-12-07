@@ -15,12 +15,20 @@ The helper uses the target repository's staged dprint configuration and files. I
 
 The helper deletes its temporary checkout on exit and handles `HUP`, `INT`, and `TERM`. It disables incremental caching for the temporary checkout and reuses dprint's normal plugin cache.
 
+For a path-only commit (`git commit -- <path>`), the helper also updates the pending checkout index so it agrees with the formatted commit. If Git is using an alternate index and the helper cannot match the pending index, stage the selected files and commit without path arguments.
+
 #### Install the standalone hook
 
 Have Git, a POSIX shell (Git Bash on Windows), and a version of dprint that supports `--staged` and `--incremental=false` on `PATH`. From inside the target repository, run the installer from a checkout of this project:
 
 ```sh
 /path/to/pre-commit/scripts/install.sh --variant=dprint
+```
+
+On Windows, use PowerShell with Git for Windows installed:
+
+```powershell
+& 'C:\path\to\pre-commit\scripts\install.ps1' --variant dprint
 ```
 
 `dprint` is the default variant. Run the installer with `--help` to see usage. It installs the hook in Git's active hooks directory and reports any conflicting files there. The hook uses the helper from `deps/dprint-pre-commit` when available. Otherwise, the installer puts a copy alongside the hook.

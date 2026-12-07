@@ -35,9 +35,42 @@ patch="$scratch/format.patch"
 	# Each snapshot has a unique path, so its incremental cache cannot be reused.
 	dprint fmt --staged --allow-no-files --incremental=false
 	dprint check --staged --allow-no-files --incremental=false
-	git diff --binary --no-ext-diff --no-textconv >"$patch"
+	git diff --binary --full-index --no-renames --no-ext-diff --no-textconv >"$patch"
 )
+
+update_path_commit_index() {
+	# Git commits from next-index-<pid>.lock and publishes index.lock afterward.
+	# Verify the original blob and mode of every formatted path before updating it.
+	default_index=$(unset GIT_INDEX_FILE; git rev-parse --path-format=absolute --git-path index)
+	pending="$default_index.lock"
+	owner="$default_index~pid.lock"
+	if [ -f "$pending" ] && [ ! -L "$pending" ] &&
+		{ [ ! -f "$owner" ] || [ "$(cat "$owner")" = "pid $commit_pid" ]; } &&
+		git apply --build-fake-ancestor="$scratch/patch-index" "$patch" &&
+		GIT_INDEX_FILE="$scratch/patch-index" git ls-files --stage >"$scratch/expected" &&
+		GIT_INDEX_FILE="$pending" git ls-files --stage >"$scratch/pending" &&
+		[ -s "$scratch/expected" ] &&
+		awk 'NR == FNR { expected[$0] = 1; next }
+			{ delete expected[$0] }
+			END { for (entry in expected) exit 1 }' "$scratch/expected" "$scratch/pending"; then
+		GIT_INDEX_FILE="$pending" git apply --cached "$patch"
+	else
+		printf '%s\n' 'Could not match Git’s pending index for this path-only commit. Stage the files explicitly and commit without path arguments.' >&2
+		return 1
+	fi
+}
+
 if [ -s "$patch" ]; then
+	case "$index" in
+	"$git_dir"/next-index-*.lock)
+		commit_pid=${index##*/next-index-}
+		commit_pid=${commit_pid%.lock}
+		case "$commit_pid" in
+		'' | *[!0-9]*) ;;
+		*) update_path_commit_index ;;
+		esac
+		;;
+	esac
 	git apply --cached "$patch"
 	if git apply --check "$patch" 2>/dev/null; then
 		git apply "$patch"
