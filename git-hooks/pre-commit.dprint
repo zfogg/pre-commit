@@ -2,7 +2,10 @@
 set -eu
 
 hook_dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd -P)
-if [ -f "$hook_dir/dprint-pre-commit.sh" ]; then
-	exec sh "$hook_dir/dprint-pre-commit.sh"
-fi
-exec sh "$hook_dir/../dprint-pre-commit.sh"
+for helper in deps/dprint-pre-commit/dprint-pre-commit.sh "$hook_dir/dprint-pre-commit.sh" "$hook_dir/../dprint-pre-commit.sh"; do
+	if [ -f "$helper" ]; then
+		exec sh "$helper"
+	fi
+done
+printf '%s\n' 'dprint pre-commit helper is missing. If using a submodule, run git submodule update --init -- deps/dprint-pre-commit.' >&2
+exit 1

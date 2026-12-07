@@ -23,7 +23,7 @@ Have Git, a POSIX shell (Git Bash on Windows), and a version of dprint that supp
 /path/to/pre-commit/scripts/install.sh --variant=dprint
 ```
 
-`dprint` is the default variant. Run the installer with `--help` to see usage. It copies the hook and helper into Git's active hooks directory and reports any conflicting files there.
+`dprint` is the default variant. Run the installer with `--help` to see usage. It installs the hook in Git's active hooks directory and reports any conflicting files there. The hook uses the helper from `deps/dprint-pre-commit` when available. Otherwise, the installer puts a copy alongside the hook.
 
 #### Add dprint to an existing hook
 
