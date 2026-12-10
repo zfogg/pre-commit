@@ -1,6 +1,6 @@
 $ErrorActionPreference = 'Stop'
 
-$Arguments = $args
+$Arguments = @($args | ForEach-Object { $_ -join ',' })
 if ($Arguments.Count -eq 1 -and $Arguments[0] -eq '--help') {
     Write-Output 'Usage: scripts/install.ps1 [--variant dprint,raplace] [--force]'
     Write-Output 'Run from inside the Git repository that should receive the hook.'
