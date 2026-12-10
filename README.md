@@ -1,6 +1,6 @@
 # Shared Git hooks
 
-Small Git hooks and helpers shared across my repositories. Each helper can run inside an existing hook, and a standalone variant is available when a repository only needs that one check.
+Small Git hooks and helpers shared across my repositories. Install one or more variants in a single Git pre-commit hook.
 
 ## Projects
 
@@ -48,3 +48,27 @@ sh deps/dprint-pre-commit/dprint-pre-commit.sh || exit $?
 ```
 
 Initialize the submodule in existing checkouts with `git submodule update --init -- deps/dprint-pre-commit`. New clones can use `git clone --recurse-submodules`.
+
+## Raplace
+
+The `raplace` variant runs `raplace hook --check-staged`. Stage the generated files along with their templates and config. A missing or stale output stops the commit. Raplace reads the staged versions, so an unstaged fix does not satisfy the check.
+
+Install Raplace on PATH. Set `RAPLACE_STAGED_OUTPUT` to the repository-relative directory containing tracked outputs (the default is the repository root). Projects with a mix of tracked snapshots and build-only outputs can provide `scripts/check-raplace-staged.sh` to compare their own tracked snapshot set. The script runs from the repository root and must return nonzero when the staged outputs are stale.
+
+## Combine variants
+
+Run from inside the repository that owns the hook.
+
+```sh
+# Format the index first, then check the generated snapshots that will be committed.
+sh deps/dprint-pre-commit/scripts/install.sh --variant dprint,raplace
+
+# Repeated flags work too. Variants run in the order you list them.
+sh deps/dprint-pre-commit/scripts/install.sh --variant dprint --variant raplace
+```
+
+```powershell
+& .\deps\dprint-pre-commit\scripts\install.ps1 --variant dprint,raplace
+```
+
+The installer honors `core.hooksPath`. Repeating an installation with the same variants and source files leaves the installed files untouched. You can change the variants on a managed hook by rerunning the installer. Use `--force` to replace a hook from another installer after saving any local checks you want to keep. The dispatcher stops on the first failed check. If all variants pass, it runs `scripts/pre-commit-local.sh` when present.

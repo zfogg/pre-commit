@@ -1,0 +1,11 @@
+#!/bin/sh
+set -eu
+
+if [ -f scripts/check-raplace-staged.sh ]; then
+	exec sh scripts/check-raplace-staged.sh
+fi
+if ! command -v raplace >/dev/null 2>&1; then
+	printf '%s\n' 'Install raplace on PATH or provide scripts/check-raplace-staged.sh.' >&2
+	exit 1
+fi
+exec raplace hook --check-staged --output "${RAPLACE_STAGED_OUTPUT:-.}"
