@@ -4,11 +4,12 @@ set -eu
 root=$(git rev-parse --show-toplevel)
 cd "$root"
 
-if git diff --cached --quiet --diff-filter=ACMR; then
+git_dir=$(git rev-parse --absolute-git-dir)
+index=$(git rev-parse --path-format=absolute --git-path index)
+
+staged=$(git diff --cached --name-only --diff-filter=ACMR)
+if [ -z "$staged" ]; then
 	exit 0
-else
-	status=$?
-	[ "$status" -eq 1 ] || exit "$status"
 fi
 
 if ! command -v dprint >/dev/null 2>&1; then
@@ -16,9 +17,17 @@ if ! command -v dprint >/dev/null 2>&1; then
 	exit 1
 fi
 
-# Format the staged snapshot so the patch cannot pick up unstaged edits.
-git_dir=$(git rev-parse --absolute-git-dir)
-index=$(git rev-parse --path-format=absolute --git-path index)
+# Fast path: when staged files match the working tree, format directly in place
+# in a single pass instead of copying the repository to a scratch directory.
+if printf '%s\n' "$staged" | tr '\n' '\0' | xargs -0 git diff --quiet -- 2>/dev/null; then
+	printf '%s\n' "$staged" | tr '\n' '\0' | xargs -0 dprint fmt --allow-no-files --incremental=false --
+	if ! printf '%s\n' "$staged" | tr '\n' '\0' | xargs -0 git diff --quiet -- 2>/dev/null; then
+		printf '%s\n' "$staged" | tr '\n' '\0' | xargs -0 git add --
+	fi
+	exit 0
+fi
+
+# Safe path: format only the staged snapshot so the patch cannot pick up unstaged edits.
 temp_root=$(CDPATH= cd -- "${TMPDIR:-/tmp}" && pwd -P)
 scratch=
 trap '[ -z "$scratch" ] || rm -rf -- "$scratch"' EXIT
@@ -27,15 +36,23 @@ trap 'exit 130' INT
 trap 'exit 143' TERM
 scratch=$(mktemp -d "$temp_root/dprint-pre-commit.XXXXXXXXXX")
 mkdir "$scratch/tree"
-git checkout-index --all --prefix="$scratch/tree/"
+
+staged_z="$scratch/staged.z"
+git diff --cached --name-only -z --diff-filter=ACMR >"$staged_z"
+git checkout-index --stdin -z -f --prefix="$scratch/tree/" <"$staged_z"
+
+for cfg in dprint.json .clang-format .editorconfig pyproject.toml ruff.toml .ruff.toml; do
+	if [ -f "$root/$cfg" ] && [ ! -e "$scratch/tree/$cfg" ]; then
+		cp -- "$root/$cfg" "$scratch/tree/$cfg"
+	fi
+done
+
 patch="$scratch/format.patch"
 (
 	cd "$scratch/tree"
 	export GIT_DIR="$git_dir" GIT_INDEX_FILE="$index" GIT_WORK_TREE="$PWD"
-	# Each snapshot has a unique path, so its incremental cache cannot be reused.
-	dprint fmt --staged --allow-no-files --incremental=false
-	dprint check --staged --allow-no-files --incremental=false
-	git diff --binary --full-index --no-renames --no-ext-diff --no-textconv >"$patch"
+	xargs -0 dprint fmt --allow-no-files --incremental=false -- <"$staged_z"
+	xargs -0 git diff --binary --full-index --no-renames --no-ext-diff --no-textconv -- <"$staged_z" >"$patch"
 )
 
 update_path_commit_index() {
